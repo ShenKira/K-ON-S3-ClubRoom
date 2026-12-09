@@ -1,0 +1,169 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>K-ON China · 湖大轻音部 V3.2</title><style>
+*{box-sizing:border-box}body{margin:0;background:#202725;color:#eee8dc;font:14px/1.5 system-ui,'Microsoft YaHei',sans-serif}header{padding:17px 22px 13px;display:flex;justify-content:space-between;gap:15px;align-items:center;border-bottom:1px solid #45504a}h1{font-size:19px;margin:0;font-weight:650;letter-spacing:.04em}small{color:#b5bcb4}main{display:grid;grid-template-columns:1fr 238px;min-height:calc(100dvh - 78px)}#stage{position:relative;min-height:560px;background:#cbd7d7;overflow:hidden}canvas{display:block;width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}.hint{position:absolute;bottom:12px;left:12px;background:#202725d9;border:1px solid #ffffff28;padding:7px 11px;border-radius:7px;font-size:12px;pointer-events:none}.viewname{position:absolute;top:14px;left:15px;background:#f7f2e8e8;color:#36433b;padding:9px 13px;border-radius:6px;pointer-events:none}.viewname b{display:block;font-size:15px}aside{padding:17px;background:#282f2c}h2{font-size:12px;letter-spacing:.12em;color:#b6c0b3;margin:16px 0 8px}h2:first-child{margin-top:0}button{font:inherit;color:#e6e7df;background:#38443e;border:1px solid #59675d;padding:9px 10px;border-radius:6px;cursor:pointer;text-align:left;width:100%;margin:3px 0}button:hover,button.active{background:#6c806b;border-color:#9ab293;color:white}label{display:flex;align-items:center;gap:8px;padding:5px 0}input{accent-color:#9cb598}.note{font-size:12px;color:#c0c7bd;border-top:1px solid #46534a;margin-top:17px;padding-top:12px}#err{position:absolute;inset:30px;display:none;color:#333}.pill{font-size:11px;color:#d8e2d2;background:#435347;border-radius:100px;padding:4px 9px;white-space:nowrap}@media(max-width:720px){header{padding:12px}main{display:block}#stage{height:62vh;min-height:350px}aside{padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}aside h2{grid-column:1/-1;margin:5px 0 0}.note{grid-column:1/-1}.hint{font-size:10px}.pill{display:none}}
+aside .timecontrol{padding:8px 0 5px} .timecontrol label{justify-content:space-between;padding:0} .timecontrol input{width:100%;margin:9px 0 0} .timecontrol output{font-variant-numeric:tabular-nums;color:#f4e8c8;font-size:16px} .timepresets{display:flex;gap:4px} .timepresets button{padding:5px;text-align:center;font-size:12px} @media(max-width:720px){.timecontrol,.timepresets{grid-column:1/-1}}
+</style></head><body><header><div><h1>湖南大学轻音部 · 三维场景 V3.2</h1><small>K-ON China / 美术空间预演 · 11.6 × 7.6 m（暂定）</small></div><span class="pill">离线交互模型 · WebGL</span></header><main><div id="stage"><canvas id="cv"></canvas><div class="viewname"><b id="name">俯视轴测</b><small style="color:#657367" id="desc">自动隐藏挡住视线的外墙</small></div><div class="hint">拖动旋转 · 滚轮缩放 · 右键拖动平移 · 室内 WASD 漫游</div><div id="err"></div></div><aside><h2>固定机位</h2><button data-view="orbit" class="active">01　俯视轴测</button><button data-view="plan">02　垂直平面</button><button data-view="entry">03　入口看全室</button><button data-view="tea">04　茶桌看合奏区</button><button data-view="band">05　合奏区看茶桌</button><button data-view="window">06　窗侧看储物柜</button><button data-view="ceiling">07　仰视吊顶及机电</button><h2>场景状态</h2><label><input id="walls" type="checkbox" checked> 自动剖切（轴测）</label><label><input id="nature" type="checkbox" checked> 窗外树木与山景</label><div class="timecontrol"><label for="time">场景时间 <output id="clock">15:00</output></label><input id="time" type="range" min="0" max="1435" step="5" value="900" aria-label="场景时间"></div><div class="timepresets"><button data-time="480">早晨</button><button data-time="720">正午</button><button data-time="1050">傍晚</button><button data-time="1260">夜间</button></div><label><input id="sun" type="checkbox" checked> 晴天直射光</label><label><input id="lamps" type="checkbox"> 室内 LED 灯</label><label><input id="doors" type="checkbox" checked> 中央双扇门开启</label><label><input id="wbtea" type="checkbox"> 白板移至茶桌侧</label><label><input id="late" type="checkbox" checked> 茶具及社团物品</label><button id="reset">重置当前机位</button><button id="shot">保存当前画面 PNG</button><div class="note">空间关系以 V3.2 为准。中央双扇入口，两侧柜墙；白板位置可切换。窗外景观、净高、家具具体型号和室内尺寸为概念假设；非梅苑实测、非京都动画官方模型。时间与光线为概念模拟，非实际朝向或照度计算。可在无网络环境打开。</div></aside></main><script>
+(()=>{
+'use strict';
+const canvas=document.getElementById('cv'), gl=canvas.getContext('webgl',{antialias:true,alpha:false,preserveDrawingBuffer:true});
+if(!gl){let e=document.getElementById('err');e.style.display='block';e.textContent='浏览器未能启动 WebGL。请开启硬件加速，或用最新版 Chrome / Edge / Firefox 打开。';throw Error('WebGL unavailable')}
+const VS=`attribute vec3 aP,aN,aC;attribute float aM,aA;uniform mat4 uVP;varying vec3 p,n,c;varying float m,alpha;void main(){p=aP;n=aN;c=aC;m=aM;alpha=aA;gl_Position=uVP*vec4(aP,1.);}`;
+const FS=`precision mediump float;
+varying vec3 p,n,c; varying float m,alpha;
+uniform float uDay,uSun,uLamp,uOutdoor,uHour,uWarm;
+void main(){
+ vec3 N=normalize(n); vec3 col=c;
+ float diff=max(0.,dot(N,normalize(vec3(-.45,.85,-.5))));
+ float windowFill=.59+.41*max(exp(-p.z*.22),exp(-(11.6-p.x)*.24));
+ float sky=uDay*(.54+.30*diff)*windowFill;
+ vec3 daylight=mix(vec3(.91,.96,1.04),vec3(1.22,.88,.65),uWarm);
+ vec3 lit=vec3(.038,.046,.065)+daylight*sky;
+ // Diffuse ceiling fixtures, 4250 K visual approximation. Eight broad emitters.
+ float artificial=0.;
+ for(int ix=0;ix<4;ix++){for(int iz=0;iz<2;iz++){
+  vec3 L=vec3(1.55+float(ix)*2.83,3.55,1.75+float(iz)*4.1)-p;
+  float r2=max(dot(L,L),.25);
+  float facing=max(0.,dot(N,L*inversesqrt(r2)));
+  artificial+=(.25+.75*facing)/(1.+.16*r2);
+ }}
+ lit+=uLamp*vec3(1.02,1.,.94)*(.18+.25*artificial);
+ if(uOutdoor>.5){lit=vec3(.075,.10,.17)+daylight*uDay*(.57+.43*diff);}
+ if(m>.5&&m<1.5){float g=sin(p.x*43.+sin(p.z*3.4)*2.)*.035+sin(p.x*109.+p.z*1.2)*.018;col*=1.+g;
+ // Conceptual moving sunlight entering the five main windows.
+ if(p.y<.05 && p.z>.0 && p.z<7.6){
+  float alt=max(.12,sin((uHour-6.)*3.141593/12.));
+  float sx=(uHour-12.)*.18;
+  float hitX=p.x-p.z*sx; float hitY=p.z*alt*1.30;
+  float opening=mod(hitX-.50,2.23);
+  float mask=smoothstep(.045,.11,opening)*(1.-smoothstep(1.45,1.54,opening));
+  mask*=smoothstep(1.02,1.10,hitY)*(1.-smoothstep(3.02,3.12,hitY));
+  mask*=step(.50,hitX)*step(hitX,10.98);
+  float mullion=1.-(smoothstep(.025,.045,abs(opening-.78))<.5? .75:0.);
+  lit+=daylight*uSun*.40*mask*mullion;
+ }}
+ if(m>1.5&&m<2.5){float g=sin((p.x+p.z)*49.+sin(p.y*6.)*2.)*.035;col*=1.+g;}
+ if(m>3.5&&m<4.5){col=mix(col,vec3(.8,.89,.92),max(0.,p.y-1.)*.035);}
+ if(m>4.5&&m<5.5){lit=mix(lit,vec3(1.16,1.14,1.08),uLamp);}
+ if(m>5.5&&m<6.5){lit=vec3(1.);}
+ gl_FragColor=vec4(clamp(col*lit,0.,1.),alpha);
+}`;
+function shader(t,s){let x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x}let prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,VS));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);gl.useProgram(prog);
+const loc={};for(let k of ['aP','aN','aC','aM','aA'])loc[k]=gl.getAttribLocation(prog,k);for(let k of ['uVP','uSun','uDay','uLamp','uOutdoor','uHour','uWarm'])loc[k]=gl.getUniformLocation(prog,k);
+const V=(x,y,z)=>[x,y,z],add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,s)=>a.map(v=>v*s),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
+function matmul(a,b){let r=[];for(let j=0;j<4;j++)for(let i=0;i<4;i++)r[j*4+i]=a[i]*b[j*4]+a[i+4]*b[j*4+1]+a[i+8]*b[j*4+2]+a[i+12]*b[j*4+3];return r}
+function look(e,t,up=[0,1,0]){let z=unit(sub(e,t)),x=unit(cross(up,z)),y=cross(z,x);return [x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,e),-dot(y,e),-dot(z,e),1]}
+function persp(f,asp,n,fa){let q=1/Math.tan(f/2);return [q/asp,0,0,0,0,q,0,0,0,0,(fa+n)/(n-fa),-1,0,0,2*fa*n/(n-fa),0]}
+function ortho(w,h,n,f){return [2/w,0,0,0,0,2/h,0,0,0,0,-2/(f-n),0,0,0,-(f+n)/(f-n),1]}
+let parts={},group='room';const rgb=s=>typeof s==='string'&&s.startsWith('#')?[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)/255):s;
+function tri(a,b,c,col,m=0,alpha=1,n=null){n=n||unit(cross(sub(b,a),sub(c,a)));let arr=parts[group]||(parts[group]=[]),color=rgb(col);for(let p of [a,b,c])arr.push(...p,...n,...color,m,alpha)}
+function quad(a,b,c,d,col,m=0,alpha=1,n=null){tri(a,b,c,col,m,alpha,n);tri(a,c,d,col,m,alpha,n)}
+function box(x,y,z,w,h,d,col,m=0,rot=0,alpha=1){let cs=Math.cos(rot),sn=Math.sin(rot);let pts=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]].map(([a,b,c])=>[x+a*w/2*cs+c*d/2*sn,y+b*h/2,z-a*w/2*sn+c*d/2*cs]);for(let f of [[0,3,2,1],[4,5,6,7],[0,4,7,3],[1,2,6,5],[3,7,6,2],[0,1,5,4]])quad(...f.map(i=>pts[i]),col,m,alpha)}
+function cyl(a,b,r1,r2,col,m=0,N=24){let v=unit(sub(b,a)),u=unit(cross(Math.abs(v[1])>.95?[1,0,0]:[0,1,0],v)),w=cross(v,u);let rings=[a,b].map((p,j)=>Array.from({length:N},(_,i)=>add(p,add(mul(u,Math.cos(i*2*Math.PI/N)*(j?r2:r1)),mul(w,Math.sin(i*2*Math.PI/N)*(j?r2:r1))))));for(let i=0;i<N;i++){let j=(i+1)%N;quad(rings[0][i],rings[0][j],rings[1][j],rings[1][i],col,m);tri(a,rings[0][j],rings[0][i],col,m);tri(b,rings[1][i],rings[1][j],col,m)}}
+function ell(x,y,z,rx,ry,rz,col,N=14){for(let j=0;j<8;j++){let a=-Math.PI/2+j*Math.PI/8,b=a+Math.PI/8;for(let i=0;i<N;i++){let c=i*2*Math.PI/N,d=(i+1)*2*Math.PI/N;let p=(a,c)=>[x+rx*Math.cos(a)*Math.cos(c),y+ry*Math.sin(a),z+rz*Math.cos(a)*Math.sin(c)];quad(p(a,c),p(b,c),p(b,d),p(a,d),col)}}}
+function tube(a,b,r,col){cyl(a,b,r,r,col,0,12)}
+const W=11.6,D=7.6,H=3.55,wood='#79543b',trim='#65442e',floor='#b88a60',wall='#f0e8d8',blue='#456a91',darkblue='#325373',metal='#303536',silver='#9fa6a4',black='#222629';
+// Floor: individually staggered timber strips
+box(W/2,-.11,D/2,W+.14,.22,D+.14,'#8b6748',1);
+for(let i=0;i<Math.ceil(D/.145);i++){let z=i*.145+.0725;if(z>D)break;let x=0;let a=0;while(x<W-.001){let len=Math.min(W-x,a===0?1.15+(i%3)*.62:2.25+((i+a)%4)*.11);let k=((i*17+a*13)%9)-4;let c=[.70+k*.012,.49+k*.009,.32+k*.007];box(x+len/2,.008,z,len-.008,.016,Math.min(.141,D-i*.145),c,1);x+=len;a++}}
+// Wall functions; windows split 2/3 hand-operated and 1/3 electric transom
+function panelX(a,b,y0,y1,z,col=wall,m=0){if(b>a&&y1>y0)box((a+b)/2,(y0+y1)/2,z,b-a,y1-y0,.14,col,m)}
+function panelZ(a,b,y0,y1,x,col=wall,m=0){if(b>a&&y1>y0)box(x,(y0+y1)/2,(a+b)/2,.14,y1-y0,b-a,col,m)}
+function wallX(z,opens,g){group=g;let last=0;for(let [a,b,lo,hi] of opens){panelX(last,a,0,H,z);panelX(a,b,0,lo,z);panelX(a,b,hi,H,z);last=b}panelX(last,W,0,H,z);let inZ=z===0?.085:z-.085;let spans=[];let prev=0;for(let [a,b,lo] of opens){if(lo<.1){spans.push([prev,a]);prev=b}}spans.push([prev,W]);for(let [a,b] of spans){panelX(a,b,.06,.95,inZ,wood,2);box((a+b)/2,.95,inZ,b-a,.07,.20,trim,2);box((a+b)/2,.07,inZ,b-a,.13,.20,trim,2);for(let x=a+.45;x<b-.08;x+=.55)box(x,.49,inZ,.025,.78,.17,trim,2)} }
+function wallZ(x,opens,g){group=g;let last=0;for(let [a,b,lo,hi] of opens){panelZ(last,a,0,H,x);panelZ(a,b,0,lo,x);panelZ(a,b,hi,H,x);last=b}panelZ(last,D,0,H,x);let ix=x===0?.085:x-.085;panelZ(0,D,.06,.95,ix,wood,2);box(ix,.95,D/2,.20,.07,D,trim,2);box(ix,.07,D/2,.20,.13,D,trim,2);for(let z=.45;z<D-.08;z+=.55)box(ix,.49,z,.17,.78,.025,trim,2)}
+let front=[];for(let i=0;i<5;i++)front.push([.50+i*2.23,2.06+i*2.23,1.02,3.12]);let right=[[.66,2.25,1.02,3.12],[2.95,4.54,1.02,3.12]];wallX(0,front,'front');wallZ(W,right,'right');wallZ(0,[],'left');wallX(D,[[4.90,6.70,0,2.35]],'back');
+function win(a,b,axis){let mid=(a+b)/2,len=b-a,off=axis==='x'?0:W;function B(t,y,w,h,d=.18,c=trim){axis==='x'?box(t,y,off,w,h,d,c,2):box(off,y,t,d,h,w,c,2)}B(a,2.07,.075,2.18);B(b,2.07,.075,2.18);B(mid,2.07,.055,2.1);B(mid,1.02,len+.13,.08,.26);B(mid,3.12,len+.06,.08);B(mid,2.42,len,.075);B(mid,1.02,len+.13,.055,.34,wood);for(let s of [-1,1]){let t=mid+s*len*.25;B(t,2.48,.22,.045,.20,metal);B(mid+s*.11,1.66,.035,.18,.24,metal);B(t,2.76,len*.47,.024,.10,'#8a7763')} // upper actuators and handles
+}
+group='front';for(let [a,b] of front)win(a,b,'x');group='right';for(let [a,b] of right)win(a,b,'z');
+// Centered symmetrical double door: clear opening about 1.69 m, opens inward.
+group='doorframe';for(let x of [4.90,6.70])box(x,1.18,D,.11,2.39,.22,trim,2);box(5.80,2.35,D,1.90,.11,.22,trim,2);box(5.80,2.72,D,1.05,.24,.17,'#53715b');
+function doorLeaf(hingeX,side,open){let angle=side*(open?Math.PI*0.46:0), c=Math.cos(angle), sn=Math.sin(angle);function B(u,y,w,h,d,col,m=2,v=0){box(hingeX+side*u*c+v*sn,y,D-.10-side*u*sn+v*c,w,h,d,col,m,angle)}
+// Open glazing aperture assembled from solid stiles and rails rather than overlaid opaque slab.
+B(.425,.56,.85,1.12,.062,wood);B(.425,2.15,.85,.26,.062,wood);B(.09,1.57,.18,.90,.062,wood);B(.76,1.57,.18,.90,.062,wood);B(.425,1.13,.51,.09,.062,wood);B(.425,1.99,.51,.09,.062,wood);B(.425,1.56,.49,.79,.028,'#a6bcb9',4);B(.73,1.01,.12,.055,.14,silver,0);}
+for(let open of [false,true]){group=open?'dooropen':'doorclosed';doorLeaf(4.955,1,open);doorLeaf(6.645,-1,open);}
+// ceiling intentionally absent in section; suspended speakers remain optional background near left wall
+function speaker(x,z){box(x,3.17,z,.27,.40,.25,black);box(x+.145,3.17,z,.03,.32,.20,'#45494a');tube([x,3.37,z],[x,3.55,z],.022,metal)}group='left';speaker(.28,1.0);speaker(.28,6.2);
+group='ceiling';box(W/2,H+.08,D/2,W,.16,D,'#f3eee1');
+// Eight recessed LED panels with flush opal diffusers and a narrow trim lip.
+for(let x of [1.55,4.38,7.21,10.04])for(let z of [1.75,5.85]){
+ box(x,H-.002,z,1.22,.012,.36,'#bdbeb7');
+ box(x,H-.010,z,1.16,.009,.30,'#e5e5df',5);
+}
+// Two ceiling cassette fan-coil terminals: center intake and four louvered outlets.
+function cassette(x,z){
+ box(x,H-.026,z,.91,.052,.91,'#e0e1dc');
+ box(x,H-.055,z,.53,.012,.53,'#a4aaa8');
+ for(let i=0;i<13;i++){let v=(i-6)*.038;box(x+v,H-.064,z,.015,.012,.51,'#dedfda');box(x,H-.064,z+v,.51,.012,.011,'#ced1cd');}
+ for(let side of [-1,1]){
+  box(x,H-.057,z+side*.348,.66,.018,.123,'#61696a');
+  box(x+side*.348,H-.057,z,.123,.018,.66,'#61696a');
+  for(let j of [-1,0,1]){box(x,H-.070,z+side*.348+j*.034,.64,.012,.018,'#c5c9c5');box(x+side*.348+j*.034,H-.070,z,.018,.012,.64,'#c5c9c5');}
+ }
+ box(x+.37,H-.055,z+.37,.06,.012,.045,'#b5bbb7');
+}
+cassette(3.45,3.8);cassette(8.55,3.8);
+// Pairs of Chinese 86 mm 2+3-pin sockets, mounted on the wainscot next to windows.
+function socket(t,axis){let y=.43;let zz=axis==='front'?.170:W-.170;
+ function face(u,v,w,h,d,col,depth){if(axis==='front')box(t+u,y+v,zz+depth,w,h,d,col);else if(axis==='right')box(zz-depth,y+v,t+u,d,h,w,col);else box(.170+depth,y+v,t+u,d,h,w,col);}
+ face(0,0,.086,.086,.014,'#eeeee7',0);
+ for(let u of [-.012,.012])face(u,.020,.005,.013,.002,'#555b5a',.009);
+ face(0,-.002,.005,.011,.002,'#555b5a',.009);
+ for(let side of [-1,1])face(side*.014,-.020,.006,.014,.002,'#555b5a',.009);
+}
+group='front';for(let [a,b] of front){socket(a+.11,'front');socket(a+.211,'front');}
+group='right';for(let [a,b] of right){socket(a+.11,'right');socket(a+.211,'right');}
+group='left';socket(3.99,'left');socket(4.091,'left');
+// Entry-side switches and wired air-conditioning controller.
+group='back';box(6.82,1.29,D-.175,.086,.086,.014,'#efeee7');box(6.82,1.29,D-.185,.055,.060,.005,'#c8cdc7');box(6.92,1.29,D-.175,.086,.086,.016,'#eeeee7');box(6.92,1.31,D-.185,.052,.030,.005,'#91a19b');
+// Furniture shadows, subtle translucent discs on floor
+function shadow(x,z,rx,rz){let old=group;group='shadow';for(let i=0;i<24;i++){let a=i*Math.PI/12,b=a+Math.PI/12;tri([x,.026,z],[x+rx*Math.cos(a),.026,z+rz*Math.sin(a)],[x+rx*Math.cos(b),.026,z+rz*Math.sin(b)],'#423323',6,.08,[0,1,0])}group=old}
+function feet(x,z,w,d,h,col=metal){for(let a of [-1,1])for(let b of [-1,1]){box(x+a*(w/2-.055),h/2,z+b*(d/2-.055),.045,h,.045,col);cyl([x+a*(w/2-.055),.035,z+b*(d/2-.055)-.025],[x+a*(w/2-.055),.035,z+b*(d/2-.055)+.025],.037,.037,black,0,12)}}
+// Tea table, actual 1.8 x 1.05 metres
+ group='furniture';let tx=9.25,tz=3.30;shadow(tx,tz,.67,1.07);box(tx,.755,tz,1.05,.07,1.8,'#855a3c',1);box(tx,.706,tz,.94,.065,1.68,metal);feet(tx,tz,.91,1.62,.69);
+function chair(x,z,rot){let cs=Math.cos(rot),sn=Math.sin(rot);function B(u,y,v,w,h,d,c,m=0){box(x+u*cs+v*sn,y,z-u*sn+v*cs,w,h,d,c,m,rot)}shadow(x,z,.29,.29);for(let u of [-.21,.21])for(let v of [-.20,.20])B(u,.225,v,.035,.45,.035,trim,2);B(0,.45,0,.49,.09,.49,wood,2);B(0,.506,0,.465,.09,.45,blue);for(let u of [-.21,.21])B(u,.67,-.205,.037,.44,.04,trim,2);B(0,.81,-.205,.48,.25,.075,blue);B(0,.36,-.20,.43,.035,.035,trim)}
+// local chair faces +z. Left chairs face right (+x), right chairs face left (-x).
+chair(8.36,2.85,Math.PI/2);chair(8.36,3.75,Math.PI/2);chair(10.14,2.85,-Math.PI/2);chair(10.14,3.75,-Math.PI/2);chair(9.25,1.96,0);
+// Low backed blue bench, faces band (-x), back toward tea table (+x)
+let bx=6.85,bz=3.27;shadow(bx,bz,.39,1.07);box(bx,.44,bz,.56,.11,1.83,wood,2);box(bx-.025,.51,bz,.51,.10,1.80,blue);box(bx+.25,.70,bz,.09,.36,1.83,darkblue);for(let z of [bz-.78,bz+.78]){box(bx+.23,.43,z,.045,.67,.045,metal);box(bx-.23,.23,z,.045,.45,.045,metal);box(bx,.27,z,.50,.04,.045,metal)}for(let z of [bz-.31,bz+.31])box(bx-.025,.562,z,.51,.004,.008,'#5f80a0');
+// TV cart, left wall, black screen facing the room
+let tvz=3.35;box(.27,1.55,tvz,.10,1.03,1.78,black);box(.328,1.55,tvz,.009,.94,1.67,'#252f32',4);box(.334,1.55,tvz,.006,.89,1.63,'#242e30',4);box(.28,.73,tvz,.12,.78,.15,metal);box(.40,.12,tvz,.58,.075,.99,metal);for(let z of [tvz-.44,tvz+.44])for(let x of [.17,.64])cyl([x,.06,z-.025],[x,.06,z+.025],.05,.05,black,0,12);shadow(.4,tvz,.45,.98);
+// Keyboard rotated 180° so the keys face the TV on the left wall (-x)
+box(2.0,.91,1.68,.48,.11,1.45,black);box(1.80,.977,1.68,.28,.018,1.36,'#e9e5d9');for(let i=0;i<36;i++){let z=1.02+i*.037;box(1.79,.99,z,.27,.018,.033,'#f4f1e8');if([0,1,3,4,5].includes(i%7))box(1.88,1.011,z+.017,.15,.026,.021,black)}box(2.16,.986,1.68,.14,.03,1.33,'#43494b');for(let z of [1.15,2.21]){tube([2.2,.07,z],[1.77,.86,z],.022,metal);tube([1.77,.07,z],[2.2,.86,z],.022,metal);tube([2.35,.07,z],[1.62,.07,z],.023,metal)}box(1.31,.49,1.68,.38,.09,.50,black);for(let z of [1.49,1.87]){tube([1.48,.08,z],[1.14,.44,z],.022,metal);tube([1.14,.08,z],[1.48,.44,z],.022,metal)}shadow(1.75,1.68,.61,.84);
+// Acoustic kit, drummer faces +x, shells, rims, pedals, cymbal stands
+let gold='#b6954d',shell='#ab8550',chrome='#aab0ae',head='#e7dec6';function drum(x,z,y,r,h,c=shell){cyl([x,y-h/2,z],[x,y+h/2,z],r,r,c);cyl([x,y+h/2-.018,z],[x,y+h/2+.02,z],r+.017,r+.017,chrome);cyl([x,y+h/2+.021,z],[x,y+h/2+.026,z],r-.017,r-.017,head);cyl([x,y-h/2-.02,z],[x,y-h/2+.015,z],r+.015,r+.015,chrome);for(let a=0;a<6;a++){let th=a*Math.PI/3;box(x+(r+.009)*Math.cos(th),y,z+(r+.009)*Math.sin(th),.022,h*.78,.023,chrome)}}
+let dx=2.25,dz=4.26;shadow(dx,dz,1.13,1.25);cyl([dx-.25,.34,dz],[dx+.33,.34,dz],.34,.34,shell);for(let x of [dx-.27,dx+.35])cyl([x-.02,.34,dz],[x+.02,.34,dz],.355,.355,chrome);cyl([dx+.372,.34,dz],[dx+.382,.34,dz],.325,.325,'#e6e0cf');cyl([dx-.285,.34,dz],[dx-.279,.34,dz],.323,.323,'#33383a');drum(dx+.03,dz-.37,.80,.19,.25);drum(dx+.13,dz+.16,.84,.22,.26);drum(dx-.25,dz+.65,.59,.27,.42);drum(dx-.49,dz-.45,.65,.22,.16,'#b1b5b0');for(let [x,z] of [[dx-.25,dz+.65],[dx-.49,dz-.45]])for(let k=0;k<3;k++){let a=k*2.09;tube([x+.12*Math.cos(a),.48,z+.12*Math.sin(a)],[x+.31*Math.cos(a),.035,z+.31*Math.sin(a)],.015,chrome)}
+function cym(x,z,y,r){tube([x,.06,z],[x,y+.06,z],.014,chrome);for(let k=0;k<3;k++){let a=k*2.094;tube([x,.18,z],[x+.27*Math.cos(a),.035,z+.27*Math.sin(a)],.013,chrome)}cyl([x,y-.014,z],[x,y+.006,z],r,r,gold,0,32);cyl([x,y+.006,z],[x,y+.055,z],.075,.038,'#c2a052',0,24);cyl([x,y+.055,z],[x,y+.085,z],.025,.025,black)}cym(dx+.45,dz-.77,1.18,.28);cym(dx+.61,dz+.59,1.23,.34);cym(dx-.71,dz+.42,1.12,.27);cym(dx-.72,dz-.68,.92,.19);cyl([dx-.72,.88,dz-.68],[dx-.72,.895,dz-.68],.19,.19,gold);cyl([dx-.82,.47,dz],[dx-.82,.54,dz],.19,.19,black);tube([dx-.82,.06,dz],[dx-.82,.47,dz],.038,chrome);for(let k=0;k<3;k++){let a=k*2.094;tube([dx-.82,.17,dz],[dx-.82+.25*Math.cos(a),.035,dz+.25*Math.sin(a)],.018,chrome)}
+// Guitar/bass amps, meshes + controls, positioned at band perimeter
+function amp(x,z,w,h,d){box(x,h/2,z,w,h,d,black);box(x-w/2-.005,h*.48,z,.012,h*.72,d*.86,'#50524f');box(x-w/2-.014,h*.89,z,.016,h*.12,d*.89,'#b2a184');for(let i=0;i<6;i++)cyl([x-w/2-.022,h*.89,z-d*.32+i*d*.125],[x-w/2-.04,h*.89,z-d*.32+i*d*.125],.012,.012,black,0,10);box(x,h+.018,z,.10,.035,.20,metal);shadow(x,z,w*.63,d*.62)}amp(5.79,1.35,.48,.61,.69);amp(5.75,4.75,.51,.72,.75);amp(4.80,5.65,.40,.48,.60);
+// Guitars standing on floor stands, modeled body, neck and strings. Facing +z.
+function guitar(x,z,col,bass=false){let y=.45,body=bass?.26:.28;ell(x,y,z,body,.32,.075,col);ell(x-.09,y+.17,z,body*.61,.16,.08,col);ell(x+.12,y+.14,z,body*.52,.15,.08,col);box(x,y+.49,z,.084,.63,.065,'#926d46',2);box(x,y+.49,z+.04,.073,.63,.015,'#4d3c2e');box(x+.025,y+.85,z,.13,.21,.075,'#c59c6b',2);box(x,y-.03,z+.079,.24,.04,.015,'#c1c4bd');box(x,y+.08,z+.08,.17,.055,.022,black);box(x,y-.12,z+.075,.19,.05,.018,'#b9b4a4');for(let i=0;i<(bass?4:6);i++){let xx=x+(i-(bass?1.5:2.5))*.009;tube([xx,y-.12,z+.09],[xx,y+.91,z+.09],.0017,chrome)}for(let i=0;i<11;i++)box(x,y+.20+i*.05,z+.052,.074,.004,.008,chrome);for(let i=0;i<3;i++)cyl([x-.05,y+.77+i*.06,z],[x-.10,y+.77+i*.06,z],.018,.018,chrome);for(let a of [-1,1]){tube([x+a*.16,.04,z+.15],[x+a*.15,.22,z+.03],.018,metal);tube([x,.08,z-.16],[x+a*.16,.04,z+.15],.018,metal)}tube([x,.06,z-.16],[x,.87,z-.11],.021,metal);shadow(x,z,.35,.22)}guitar(3.77,1.04,'#935b38');guitar(4.47,1.04,'#b64b3b');guitar(5.05,1.03,'#e4d0a1',true);
+// Music stands and cords
+function stand(x,z){tube([x,.04,z],[x,1.13,z],.017,metal);for(let k=0;k<3;k++){let a=k*2.094;tube([x,.18,z],[x+.22*Math.cos(a),.035,z+.22*Math.sin(a)],.012,metal)}box(x,1.13,z,.42,.28,.025,'#383c3c');box(x,1.00,z+.02,.43,.035,.07,metal)}stand(3.60,3.14);stand(4.80,3.95);
+// Glass-front storage wall, segmented shelves with framed transparent doors
+let oldgroup=group;group='furniture';let cabinetDepth=.47,cabZ=D-.35,cabXs=[.58,1.48,2.38,3.28,4.18,7.42,8.32,9.22,10.12,11.02];for(let x of cabXs){box(x,1.40,cabZ+.213,.89,2.73,.045,'#78543b',2);box(x-.422,1.40,cabZ,.045,2.73,cabinetDepth,'#78543b',2);box(x+.422,1.40,cabZ,.045,2.73,cabinetDepth,'#78543b',2);box(x,.06,cabZ,.89,.10,cabinetDepth,'#78543b',2);box(x,2.75,cabZ,.89,.07,cabinetDepth,'#78543b',2);for(let y of [1.12,1.64,2.17,2.70])box(x,y,cabZ-.10,.81,.045,.34,'#654831',2);box(x-.41,1.86,cabZ-.25,.045,1.73,.055,trim,2);box(x+.41,1.86,cabZ-.25,.045,1.73,.055,trim,2);box(x,2.71,cabZ-.25,.83,.05,.055,trim,2);box(x,1.00,cabZ-.25,.83,.05,.055,trim,2);box(x,.53,cabZ-.247,.84,.88,.045,'#926c49',2);box(x+.32,.54,cabZ-.285,.023,.13,.025,metal);box(x+.32,1.77,cabZ-.275,.018,.12,.026,metal)}
+// Whiteboard, parallel to rear wall in front of cabinet, white face toward room
+for(let [wbX,wbGroup] of [[3.05,'wbband'],[8.95,'wbtea']]){group=wbGroup;let wbZ=6.55;box(wbX,1.58,wbZ,2.00,1.10,.07,silver);box(wbX,1.58,wbZ-.042,1.92,1.02,.015,'#f3f1e6',3);box(wbX,1.025,wbZ-.10,1.93,.035,.15,silver);for(let x of [wbX-.83,wbX+.83]){box(x,.64,wbZ,.035,1.20,.035,silver);box(x,.10,wbZ,.04,.045,.66,silver);for(let z of [wbZ-.29,wbZ+.29])cyl([x-.025,.05,z],[x+.025,.05,z],.05,.05,black,0,12)}
+}
+// Late-series objects: shelves, tea cabinet, tea set. These are separately switchable.
+ group='late';for(let i of [0,1,3,5,6,8,9]){let x=cabXs[i];for(let j=0;j<4+(i%3);j++){let c=['#41647a','#bb985c','#9b5c49','#d7c5a2','#65796b'][(i+j)%5];box(x-.32+j*.105,1.79,cabZ-.16,.085,.27+(j%2)*.07,.16,c)}box(x+.12,1.28,cabZ-.13,.30,.22,.23,'#555c5b');if(i%2===0)box(x,2.30,cabZ-.12,.55,.22,.23,'#b1a18b')}
+// cabinet glass thin reflective sheets (transparent, drawn last)
+ group='glass';for(let x of cabXs){box(x,1.86,cabZ-.28,.78,1.64,.008,'#b8c7c3',4,0,.10)}
+ group='late';box(11.18,1.03,6.28,.51,1.94,1.13,'#946a48',2);box(10.905,1.43,6.28,.045,.93,1.03,'#b39974',2);for(let z of [5.95,6.60]){box(10.88,1.43,z,.035,.83,.44,'#859a96',4);box(10.85,1.43,z-.14,.025,.12,.025,metal)}box(10.90,.50,6.28,.05,.78,1.03,'#79543b',2);box(10.86,.50,6.28,.025,.10,.04,silver);
+function cup(x,z){cyl([x,.797,z],[x,.812,z],.073,.073,'#f3eadb',0,20);cyl([x,.812,z],[x,.90,z],.037,.049,'#f6efe2',0,20);cyl([x,.90,z],[x,.902,z],.040,.040,'#aa7848',0,20);ell(x+.054,.855,z,.022,.023,.012,'#eee5d6',10)}for(let [x,z] of [[8.99,2.84],[9.5,2.84],[8.99,3.74],[9.5,3.74],[9.25,2.55]])cup(x,z);ell(9.25,.91,3.28,.13,.12,.13,'#eee4d0');cyl([9.25,1.01,3.28],[9.25,1.04,3.28],.061,.039,'#dfd6c7');tube([9.33,.94,3.28],[9.45,.99,3.28],.028,'#eee4d0');cyl([9.25,.80,3.57],[9.25,.815,3.57],.17,.17,'#f4e8d4',0,24);for(let i=0;i<4;i++)box(9.16+i*.06,.85,3.57,.052,.066,.09,['#caad70','#c49764'][i%2]);
+// Outdoor contextual model; deliberately generic rather than surveyed scenery
+ group='nature';box(W/2,-.34,D/2,55,.24,48,'#8eaa7d');for(let i=0;i<12;i++){let x=-6+i*2.25,z=-3.8-(i%3)*2.4;let h=3.6+(i%5)*.48;let trunk='#76644a';cyl([x,-.22,z],[x,h*.77,z],.13,.07,trunk,0,10);for(let j=0;j<5;j++){let a=j*1.9+i*.4;ell(x+Math.cos(a)*.83,h*.70+(j%3)*.45,z+Math.sin(a)*.83,1.08,1.22,1.10,['#739560','#789b65','#5f8758','#8ba775'][(i+j)%4],10)}}for(let i=0;i<5;i++){let x=W+3.5+(i%2)*2.4,z=-1+i*2.4;let h=4.3+i%3*.6;cyl([x,-.2,z],[x,h*.8,z],.14,.07,'#79674e',0,10);ell(x,h*.8,z,1.45,1.5,1.4,'#739463',12)}for(let i=0;i<4;i++)ell(-8+i*13,-1,-25,12,6+i%2*2,11,'#94aa91',20);
+// GPU buffers
+let meshes={};for(let [g,arr] of Object.entries(parts)){let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);meshes[g]={b,n:arr.length/11}}parts=null;
+function draw(g){let o=meshes[g];if(!o)return;gl.bindBuffer(gl.ARRAY_BUFFER,o.b);for(let [key,num,off] of [['aP',3,0],['aN',3,3],['aC',3,6],['aM',1,9],['aA',1,10]]){gl.enableVertexAttribArray(loc[key]);gl.vertexAttribPointer(loc[key],num,gl.FLOAT,false,44,off*4)}gl.drawArrays(gl.TRIANGLES,0,o.n)}
+const settings={orbit:{name:'俯视轴测',desc:'自动隐藏挡住视线的外墙',t:[5.8,1.0,3.8],yaw:.62,pitch:.76,r:17},plan:{name:'垂直平面',desc:'上方五扇窗 · 左合奏 · 右茶桌',t:[5.8,0,3.8],yaw:0,pitch:Math.PI/2-.001,r:16},entry:{name:'入口看全室',desc:'室内透视 · 从门边进入',eye:[5.80,1.68,7.12],t:[5.80,1.32,2.45]},tea:{name:'茶桌看合奏区',desc:'坐在茶桌右侧的视角',eye:[10.57,1.32,3.88],t:[2.65,1.12,3.48]},band:{name:'合奏区看茶桌',desc:'从乐队一侧望向蓝色长椅与茶桌',eye:[2.83,1.65,4.95],t:[9.16,1.15,2.85]},window:{name:'窗侧看储物柜',desc:'完整柜墙与移动白板',eye:[6.06,1.68,.74],t:[5.80,1.42,6.90]},ceiling:{name:'仰视吊顶及机电',desc:'嵌入式柔光灯组 · 两台四面出风末端',eye:[5.8,.35,3.8],t:[5.8,3.55,4.05]}};
+let mode='orbit',cam={},dirty=true;function choose(m){mode=m;let s=settings[m];cam={t:[...s.t],yaw:s.yaw||0,pitch:s.pitch||0,r:s.r||1,eye:s.eye?[...s.eye]:null,fov:(m==='ceiling'?100:m==='entry'?84:65)*Math.PI/180};if(cam.eye){let d=sub(cam.t,cam.eye);cam.yaw=Math.atan2(d[0],d[2]);cam.pitch=Math.atan2(d[1],Math.hypot(d[0],d[2]));cam.r=Math.hypot(...d)}document.getElementById('name').textContent=s.name;document.getElementById('desc').textContent=s.desc;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===m));dirty=true}
+choose('orbit');const chk=id=>document.getElementById(id).checked;function frame(){let dpr=Math.min(2,devicePixelRatio||1),w=Math.round(canvas.clientWidth*dpr),h=Math.round(canvas.clientHeight*dpr);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;dirty=true}if(dirty&&w&&h){dirty=false;render(w,h)}requestAnimationFrame(frame)}
+function render(w,h){let interior=!!cam.eye,plan=mode==='plan';let e,t;if(interior){e=cam.eye;t=add(e,[Math.sin(cam.yaw)*Math.cos(cam.pitch),Math.sin(cam.pitch),Math.cos(cam.yaw)*Math.cos(cam.pitch)])}else{t=cam.t;e=add(t,[cam.r*Math.sin(cam.yaw)*Math.cos(cam.pitch),cam.r*Math.sin(cam.pitch),cam.r*Math.cos(cam.yaw)*Math.cos(cam.pitch)])}let asp=w/h;let projection=plan?ortho(Math.max(13.3,9.5*asp)*cam.r/16,Math.max(13.3/asp,9.5)*cam.r/16,.05,120):persp(interior?cam.fov:Math.PI/4,asp,.06,120);let view=look(e,t);gl.viewport(0,0,w,h);let hour=Number(document.getElementById('time').value)/60;
+let day=Math.max(0,Math.sin((hour-6)*Math.PI/12));
+let twilight=Math.max(0,1-Math.min(Math.abs(hour-6),Math.abs(hour-18))/1.25);
+let warm=twilight*.8+Math.max(0,1-day)*day*.4;
+let ambient=Math.max(day,.14*twilight);let sunlight=chk('sun')?Math.pow(day,.7):0;
+if(!chk('sun'))ambient*=.75;
+let sky=[.055+.70*ambient+.19*twilight,.075+.76*ambient+.08*twilight,.13+.72*ambient];
+gl.clearColor(...sky.map(v=>Math.min(1,v)),1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);gl.depthMask(true);gl.uniformMatrix4fv(loc.uVP,false,new Float32Array(matmul(projection,view)));gl.uniform1f(loc.uSun,sunlight);gl.uniform1f(loc.uDay,ambient);gl.uniform1f(loc.uLamp,chk('lamps')?1:0);gl.uniform1f(loc.uHour,hour);gl.uniform1f(loc.uWarm,warm);gl.uniform1f(loc.uOutdoor,1);if(chk('nature')&&interior)draw('nature');gl.uniform1f(loc.uOutdoor,0);draw('room');if(interior)draw('ceiling');let cut=!interior&&chk('walls');for(let [g,hide] of [['front',e[2]<D/2],['back',e[2]>D/2],['left',e[0]<W/2],['right',e[0]>W/2]])if(!plan&&(!cut||!hide))draw(g);draw('doorframe');draw(chk('doors')?'dooropen':'doorclosed');draw('furniture');draw(chk('wbtea')?'wbtea':'wbband');if(chk('late'))draw('late');gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);draw('shadow');draw('glass');gl.depthMask(true);gl.disable(gl.BLEND)}
+let ptrs=new Map(),prev=null;canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY,e.button]);prev=null});canvas.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);prev=null});canvas.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);prev=null});canvas.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;let old=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY,old[2]]);if(ptrs.size===2){let a=[...ptrs.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(prev)zoom(prev/d);prev=d}else{let dx=e.clientX-old[0],dy=e.clientY-old[1];if(cam.eye){cam.yaw-=dx*.005;cam.pitch=Math.max(-1.52,Math.min(1.52,cam.pitch+dy*.005))}else if(old[2]===2||e.shiftKey){let f=cam.r*.0016;cam.t[0]-=dx*Math.cos(cam.yaw)*f+dy*Math.sin(cam.yaw)*f;cam.t[2]+=dx*Math.sin(cam.yaw)*f-dy*Math.cos(cam.yaw)*f}else if(mode!=='plan'){cam.yaw-=dx*.006;cam.pitch=Math.max(.12,Math.min(1.54,cam.pitch+dy*.006))}else{cam.t[0]-=dx*.025*cam.r/16;cam.t[2]-=dy*.025*cam.r/16}dirty=true}});function zoom(f){if(cam.eye)cam.fov=Math.max(.45,Math.min(1.65,cam.fov*f));else cam.r=Math.max(7,Math.min(40,cam.r*f));dirty=true}canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false});document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>choose(b.dataset.view));document.querySelectorAll('input').forEach(b=>b.onchange=()=>dirty=true);function setTime(v){let el=document.getElementById('time');el.value=v;let n=Number(el.value);document.getElementById('clock').textContent=String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');dirty=true}document.getElementById('time').addEventListener('input',e=>setTime(e.target.value));document.querySelectorAll('[data-time]').forEach(b=>b.onclick=()=>setTime(b.dataset.time));document.getElementById('reset').onclick=()=>choose(mode);document.getElementById('shot').onclick=()=>{let a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download='KON_Clubroom_V3_2_'+mode+'.png';a.click()};window.addEventListener('keydown',e=>{if(!cam.eye)return;let v=[Math.sin(cam.yaw),0,Math.cos(cam.yaw)],r=[-v[2],0,v[0]],d=e.key==='w'||e.key==='ArrowUp'?v:e.key==='s'||e.key==='ArrowDown'?mul(v,-1):e.key==='a'||e.key==='ArrowLeft'?mul(r,-1):e.key==='d'||e.key==='ArrowRight'?r:null;if(d){e.preventDefault();cam.eye=add(cam.eye,mul(d,.22));cam.eye[0]=Math.max(.35,Math.min(W-.35,cam.eye[0]));cam.eye[2]=Math.max(.35,Math.min(D-.35,cam.eye[2]));dirty=true}});requestAnimationFrame(frame);
+})();
+</script></body></html>
